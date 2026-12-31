@@ -40,8 +40,8 @@ import { Input } from '@/components/ui/input'
 import { useMediaQuery } from '@/hooks'
 import { cn } from '@/lib/utils'
 
-interface LogsFilterToolbarProps<TData> {
-  table: Table<TData>
+interface LogsFilterToolbarProps<TData = unknown> {
+  table?: Table<TData>
   primaryFilters: ReactNode
   advancedFilters?: ReactNode
   compactMobile?: boolean
@@ -183,7 +183,9 @@ export function LogsFilterToolbar<TData>(props: LogsFilterToolbarProps<TData>) {
                 {t('Search')}
               </Button>
               {props.actionEnd}
-              <DataTableViewOptions table={props.table} />
+              {props.table != null && (
+                <DataTableViewOptions table={props.table} />
+              )}
             </>
           }
         >
@@ -287,7 +289,7 @@ export function LogsFilterToolbar<TData>(props: LogsFilterToolbarProps<TData>) {
             {t('Search')}
           </Button>
           {props.actionEnd}
-          <DataTableViewOptions table={props.table} />
+          {props.table != null && <DataTableViewOptions table={props.table} />}
         </div>
       </div>
     </div>

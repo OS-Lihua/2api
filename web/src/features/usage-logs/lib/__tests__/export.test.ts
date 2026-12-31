@@ -48,6 +48,10 @@ const consumeLog: UsageLog = {
   }),
   request_id: 'req-1',
   upstream_request_id: '',
+  end_user_id: '',
+  client_request_id: '',
+  request_tags: '',
+  task_id: '',
 }
 
 async function chineseTranslator() {
@@ -100,6 +104,8 @@ describe('usage log CSV export', () => {
       '2026-10-12 08:30:05',
       '消费',
       'prod',
+      '',
+      '',
       'default',
       'gpt-4o-mini',
       '是',
@@ -112,7 +118,27 @@ describe('usage log CSV export', () => {
       '203.0.113.9',
       'req-1',
       '',
+      '',
     ])
+  })
+
+  test('consume log row exports end user ID, sorted request tags, and client request ID', async () => {
+    const t = await chineseTranslator()
+    const header = getLogCsvHeader(false, t)
+    const row = getLogCsvRow(
+      {
+        ...consumeLog,
+        end_user_id: 'u_7f3a9c1e',
+        client_request_id: 'cli_01',
+        request_tags: 'workspace=w_19;plan=team',
+      },
+      false,
+      t
+    )
+
+    expect(row[header.indexOf('End User ID')]).toBe('u_7f3a9c1e')
+    expect(row[header.indexOf('Request Tags')]).toBe('plan=team;workspace=w_19')
+    expect(row[header.indexOf('Client Request ID')]).toBe('cli_01')
   })
 
   test('cache write cell counts OpenAI 12-hour writes once as part of the total', async () => {
@@ -153,7 +179,7 @@ describe('usage log CSV export', () => {
     const row = getLogCsvRow(topup, false, t)
 
     expect(row.slice(1, 2)).toEqual(['充值'])
-    expect(row.slice(5, 12)).toEqual(['', '', '', '', '', '', ''])
+    expect(row.slice(7, 14)).toEqual(['', '', '', '', '', '', ''])
     expect(row.at(-1)).toBe('充值 $5')
   })
 

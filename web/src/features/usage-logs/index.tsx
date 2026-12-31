@@ -27,6 +27,7 @@ import { CacheStatsDialog } from '@/features/system-settings/general/channel-aff
 import { useSidebarConfig } from '@/hooks/use-sidebar-config'
 
 import { UserInfoDialog } from './components/dialogs/user-info-dialog'
+import { EndUserSummaryView } from './components/end-user-summary-view'
 import {
   type LogsViewScope,
   UsageLogsProvider,
@@ -59,10 +60,15 @@ function UsageLogsContent() {
   const { t } = useTranslation()
   const navigate = useNavigate()
   const params = route.useParams()
+  const searchParams = route.useSearch()
   const activeCategory: UsageLogsSectionId =
     params.section && isUsageLogsSectionId(params.section)
       ? params.section
       : USAGE_LOGS_DEFAULT_SECTION
+  const commonView =
+    activeCategory === 'common' && searchParams.view === 'attribution'
+      ? 'attribution'
+      : 'logs'
   const {
     selectedUserId,
     userInfoDialogOpen,
@@ -117,6 +123,22 @@ function UsageLogsContent() {
     [setViewScope]
   )
 
+  const handleCommonViewChange = useCallback(
+    (nextView: string) => {
+      if (nextView !== 'logs' && nextView !== 'attribution') return
+      void navigate({
+        to: '/usage-logs/$section',
+        params: { section: 'common' },
+        search: {
+          ...searchParams,
+          view: nextView === 'attribution' ? 'attribution' : undefined,
+          page: 1,
+        },
+      })
+    },
+    [navigate, searchParams]
+  )
+
   const pageMeta =
     activeCategory === 'common' ? SECTION_META.common : SECTION_META.task
   const showTaskSwitcher =
@@ -129,14 +151,26 @@ function UsageLogsContent() {
           {t(pageMeta.titleKey)}
         </SectionPageLayout.Title>
         <SectionPageLayout.Actions>
-          {canManageScope && (
-            <Tabs value={viewScope} onValueChange={handleViewScopeChange}>
-              <TabsList>
-                <TabsTrigger value='all'>{t('All')}</TabsTrigger>
-                <TabsTrigger value='self'>{t('Only Mine')}</TabsTrigger>
-              </TabsList>
-            </Tabs>
-          )}
+          <div className='flex flex-wrap items-center gap-2'>
+            {activeCategory === 'common' && (
+              <Tabs value={commonView} onValueChange={handleCommonViewChange}>
+                <TabsList>
+                  <TabsTrigger value='logs'>{t('Log Records')}</TabsTrigger>
+                  <TabsTrigger value='attribution'>
+                    {t('End-User Summary')}
+                  </TabsTrigger>
+                </TabsList>
+              </Tabs>
+            )}
+            {canManageScope && (
+              <Tabs value={viewScope} onValueChange={handleViewScopeChange}>
+                <TabsList>
+                  <TabsTrigger value='all'>{t('All')}</TabsTrigger>
+                  <TabsTrigger value='self'>{t('Only Mine')}</TabsTrigger>
+                </TabsList>
+              </Tabs>
+            )}
+          </div>
         </SectionPageLayout.Actions>
         <SectionPageLayout.Content>
           <div className='flex h-full min-h-0 flex-col gap-4'>
@@ -152,7 +186,11 @@ function UsageLogsContent() {
               </Tabs>
             )}
             <div className='min-h-0 flex-1'>
-              <UsageLogsTable logCategory={activeCategory} />
+              {activeCategory === 'common' && commonView === 'attribution' ? (
+                <EndUserSummaryView />
+              ) : (
+                <UsageLogsTable logCategory={activeCategory} />
+              )}
             </div>
           </div>
         </SectionPageLayout.Content>

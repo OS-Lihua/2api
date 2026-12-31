@@ -20,4 +20,16 @@ func SetDashboardRouter(router *gin.Engine) {
 		apiRouter.GET("/dashboard/billing/usage", controller.GetUsage)
 		apiRouter.GET("/v1/dashboard/billing/usage", controller.GetUsage)
 	}
+
+	usageReceiptsRouter := router.Group("/v1/usage")
+	usageReceiptsRouter.Use(middleware.RouteTag("relay"))
+	usageReceiptsRouter.Use(gzip.Gzip(gzip.DefaultCompression))
+	usageReceiptsRouter.Use(middleware.GlobalAPIRateLimit())
+	usageReceiptsRouter.Use(middleware.CORS())
+	usageReceiptsRouter.Use(middleware.TokenAuthReadOnly())
+	{
+		usageReceiptsRouter.GET("/receipts", controller.GetV1UsageReceipts)
+		usageReceiptsRouter.GET("/summary", controller.GetV1UsageSummary)
+		usageReceiptsRouter.GET("/receipts/export", controller.ExportV1UsageReceipts)
+	}
 }

@@ -1558,10 +1558,42 @@ func renderTaskPluginQuery(c *gin.Context, pinned pluginruntime.PinnedRoute, req
 		time.Since(renderStarted).Milliseconds(),
 	)
 	c.Abort()
+	if !multiple && len(taskIDs) == 1 {
+		result = AttachTaskAttributionToNativeReply(c, tasksByID[taskIDs[0]], result)
+	}
 	if replyErr := WriteNativeReply(c, http.StatusOK, result); replyErr != nil {
 		logger.LogWarn(c, common.LogText("task_plugin subsystem=query event=render_failed generation=%d plugin=%q renderer=%q err=%q", generation, pinned.Plugin.Meta.Key, renderer, replyErr.Error()))
 		abortTaskPluginRouteError(c, http.StatusInternalServerError)
 	}
+}
+
+// AttachTaskAttributionToNativeReply echoes bound task attribution headers and
+// injects request_id, end_user_id, tags, and client_request_id into a native
+// task reply object when attribution was bound at submission.
+func AttachTaskAttributionToNativeReply(c *gin.Context, task *model.Task, value any) any {
+	if task == nil || !task.HasAttribution() {
+		return value
+	}
+	if c != nil {
+		if c.Writer.Header().Get(common.HeaderEndUserID) == "" && task.Properties.EndUserId != "" {
+			c.Header(common.HeaderEndUserID, task.Properties.EndUserId)
+		}
+		if c.Writer.Header().Get(common.HeaderClientRequestID) == "" && task.Properties.ClientRequestId != "" {
+			c.Header(common.HeaderClientRequestID, task.Properties.ClientRequestId)
+		}
+	}
+	wrapper, ok := value.(map[string]any)
+	if !ok {
+		return value
+	}
+	if _, isWrapper := wrapper["__status"]; isWrapper {
+		if bodyMap, ok := wrapper["__body"].(map[string]any); ok {
+			task.InjectAttributionIntoMap(bodyMap)
+		}
+		return wrapper
+	}
+	task.InjectAttributionIntoMap(wrapper)
+	return wrapper
 }
 
 // nativeReplyHeaders are the headers a reply wrapper may set: a redirect

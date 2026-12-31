@@ -777,6 +777,10 @@ func executeTaskSubmissionWith(
 
 	stage = "insert"
 	task := model.InitTask(result.Platform, relayInfo)
+	attr := common.GetRequestAttribution(c)
+	task.Properties.EndUserId = attr.EndUserID
+	task.Properties.ClientRequestId = attr.ClientRequestID
+	task.Properties.Tags = attr.CloneTags()
 	task.PrivateData.Execution = service.TaskExecutionSnapshotFromContext(c)
 	task.PrivateData.UpstreamTaskID = result.UpstreamTaskID
 	task.PrivateData.BillingSource = relayInfo.BillingSource
@@ -895,6 +899,7 @@ func presentTaskSubmission(c *gin.Context, outcome *taskSubmissionOutcome) {
 				viewValue, valueErr := taskPluginProtocolJSONValue(view)
 				if valueErr == nil {
 					if body, callErr := pinned.Plugin.Engine.CallPath(c.Request.Context(), "native", []string{pinned.Route.Render}, requestContext.JSValue(), viewValue); callErr == nil {
+						body = middleware.AttachTaskAttributionToNativeReply(c, outcome.Task, body)
 						if replyErr := middleware.WriteNativeReply(c, http.StatusOK, body); replyErr == nil {
 							diagnostics.present(outcome.Task, "native_presenter")
 							return
@@ -915,7 +920,13 @@ func presentTaskSubmission(c *gin.Context, outcome *taskSubmissionOutcome) {
 	if pinnedValue, exists := c.Get(pluginruntime.ContextKeyPinnedEndpoint); exists {
 		if pinned, ok := pinnedValue.(pluginruntime.PinnedEndpoint); ok && pinned.Protocol == "openai_video" && pinned.Operation.Name == "create" {
 			diagnostics.present(outcome.Task, "openai_video_create")
-			c.JSON(http.StatusOK, outcome.Task.ToOpenAIVideo())
+			videoPayload, err := common.Marshal(outcome.Task.ToOpenAIVideo())
+			if err != nil {
+				c.JSON(http.StatusOK, outcome.Task.ToOpenAIVideo())
+				return
+			}
+			videoPayload = outcome.Task.InjectAttributionIntoJSONObject(videoPayload)
+			c.Data(http.StatusOK, "application/json; charset=utf-8", videoPayload)
 			return
 		}
 	}
@@ -924,13 +935,15 @@ func presentTaskSubmission(c *gin.Context, outcome *taskSubmissionOutcome) {
 		createdAt = outcome.Task.SubmitTime
 	}
 	diagnostics.present(outcome.Task, "host_fallback")
-	c.JSON(http.StatusOK, map[string]any{
+	respPayload := map[string]any{
 		"id":         outcome.Task.TaskID,
 		"task_id":    outcome.Task.TaskID,
 		"status":     "queued",
 		"model":      outcome.RelayInfo.OriginModelName,
 		"created_at": createdAt,
-	})
+	}
+	outcome.Task.InjectAttributionIntoMap(respPayload)
+	c.JSON(http.StatusOK, respPayload)
 }
 
 func respondTaskSubmissionError(c *gin.Context, taskErr *taskdto.TaskError) {

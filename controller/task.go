@@ -54,7 +54,13 @@ func GetTask(c *gin.Context) {
 	if task.Status == model.TaskStatusSuccess && task.HasLegacyResultURL() {
 		failReason = ""
 	}
-	c.JSON(http.StatusOK, gin.H{
+	if c.Writer.Header().Get(common.HeaderEndUserID) == "" && task.Properties.EndUserId != "" {
+		c.Header(common.HeaderEndUserID, task.Properties.EndUserId)
+	}
+	if c.Writer.Header().Get(common.HeaderClientRequestID) == "" && task.Properties.ClientRequestId != "" {
+		c.Header(common.HeaderClientRequestID, task.Properties.ClientRequestId)
+	}
+	resp := map[string]any{
 		"task_id":     task.TaskID,
 		"platform":    task.Platform,
 		"status":      task.Status,
@@ -62,7 +68,9 @@ func GetTask(c *gin.Context) {
 		"fail_reason": failReason,
 		"created_at":  createdAt,
 		"finished_at": task.FinishTime,
-	})
+	}
+	task.InjectAttributionIntoMap(resp)
+	c.JSON(http.StatusOK, resp)
 }
 
 func GetTaskArtifacts(c *gin.Context) {

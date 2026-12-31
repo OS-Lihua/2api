@@ -56,6 +56,9 @@ export interface CommonLogFilters extends CommonFilters {
   username?: string
   requestId?: string
   upstreamRequestId?: string
+  endUserId?: string
+  clientRequestId?: string
+  tag?: string
 }
 
 /**
@@ -265,6 +268,7 @@ export interface LogOtherData {
   user_agent?: string
   request_path?: string
   request_conversion?: string[]
+  tags?: Record<string, string>
   ws?: boolean
   audio?: boolean
   audio_input?: number
@@ -431,7 +435,14 @@ export interface TaskLog {
     input?: string
     upstream_model_name?: string
     origin_model_name?: string
+    end_user_id?: string
+    client_request_id?: string
+    tags?: Record<string, string>
   }
+  request_id?: string
+  end_user_id?: string
+  client_request_id?: string
+  tags?: Record<string, string>
   legacy_video_available?: boolean
   // A synchronous result returned inline and never persisted; artifact
   // retrieval is not offered for it.
@@ -529,6 +540,9 @@ export interface GetLogsParams {
   group?: string
   request_id?: string
   upstream_request_id?: string
+  end_user_id?: string
+  client_request_id?: string
+  tag?: string
 }
 
 export interface GetLogsResponse {
@@ -553,6 +567,61 @@ export interface GetLogStatsParams {
   group?: string
   request_id?: string
   upstream_request_id?: string
+  end_user_id?: string
+  client_request_id?: string
+  tag?: string
+}
+
+export interface UsageAttributionCost {
+  amount: string
+  currency: string
+}
+
+export interface UsageAttributionSummaryItem {
+  day?: string
+  end_user_id: string
+  request_count: number
+  input_tokens: number
+  cached_input_tokens: number
+  output_tokens: number
+  quota: number
+  cost: UsageAttributionCost
+}
+
+export interface UsageAttributionSummaryTotals {
+  end_user_count: number
+  request_count: number
+  input_tokens: number
+  cached_input_tokens: number
+  output_tokens: number
+  quota: number
+  cost: UsageAttributionCost
+}
+
+export interface UsageAttributionSummaryData {
+  group_by: string[]
+  items: UsageAttributionSummaryItem[]
+  totals: UsageAttributionSummaryTotals
+}
+
+export interface UsageAttributionSummaryParams {
+  start_timestamp?: number
+  end_timestamp?: number
+  token_name?: string
+  model_name?: string
+  username?: string
+  channel?: number
+  group?: string
+  end_user_id?: string
+  tag?: string
+  group_by?: string
+  tz?: string
+}
+
+export interface GetUsageAttributionSummaryResponse {
+  success: boolean
+  message?: string
+  data?: UsageAttributionSummaryData
 }
 
 export interface GetLogStatsResponse {

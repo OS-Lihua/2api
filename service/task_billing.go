@@ -82,6 +82,10 @@ func LogTaskConsumption(c *gin.Context, info *relaycommon.RelayInfo, task *model
 		other.SetAdmin("request_plugins", info.RequestPluginSteps)
 	}
 	appendRequestPluginRecord(info, other)
+	taskID := ""
+	if task != nil {
+		taskID = task.TaskID
+	}
 	model.RecordConsumeLog(c, info.UserId, model.RecordConsumeLogParams{
 		ChannelId: info.ChannelId,
 		ModelName: info.OriginModelName,
@@ -90,6 +94,7 @@ func LogTaskConsumption(c *gin.Context, info *relaycommon.RelayInfo, task *model
 		Content:   logContent,
 		TokenId:   info.TokenId,
 		Group:     info.UsingGroup,
+		TaskId:    taskID,
 		Other:     other,
 	})
 	model.UpdateUserUsedQuotaAndRequestCount(info.UserId, info.PriceData.Quota)
@@ -289,14 +294,19 @@ func RefundTaskQuota(ctx context.Context, task *model.Task, reason string) bool 
 	other.SetPublic("task_id", task.TaskID)
 	other.SetPublic("reason", reason)
 	model.RecordTaskBillingLog(model.RecordTaskBillingLogParams{
-		UserId:    task.UserId,
-		LogType:   model.LogTypeRefund,
-		ChannelId: task.ChannelId,
-		ModelName: taskModelName(task),
-		Quota:     quota,
-		TokenId:   task.PrivateData.TokenId,
-		Group:     task.Group,
-		Other:     other,
+		UserId:          task.UserId,
+		LogType:         model.LogTypeRefund,
+		ChannelId:       task.ChannelId,
+		ModelName:       taskModelName(task),
+		Quota:           quota,
+		TokenId:         task.PrivateData.TokenId,
+		Group:           task.Group,
+		RequestId:       task.RequestID(),
+		EndUserId:       task.Properties.EndUserId,
+		ClientRequestId: task.Properties.ClientRequestId,
+		RequestTags:     task.EncodedTags(),
+		TaskId:          task.TaskID,
+		Other:           other,
 	})
 
 	// 5. 资金退款完成后再清除持久化标记。
@@ -368,16 +378,21 @@ func RecalculateTaskQuota(ctx context.Context, task *model.Task, actualQuota int
 		attachQuotaSaturationToOther(other, clamp)
 	}
 	model.RecordTaskBillingLog(model.RecordTaskBillingLogParams{
-		UserId:    task.UserId,
-		LogType:   logType,
-		Content:   []*common.Message{reason},
-		ChannelId: task.ChannelId,
-		ModelName: taskModelName(task),
-		Quota:     logQuota,
-		TokenId:   task.PrivateData.TokenId,
-		Group:     task.Group,
-		Other:     other,
-		NodeName:  task.PrivateData.NodeName,
+		UserId:          task.UserId,
+		LogType:         logType,
+		Content:         []*common.Message{reason},
+		ChannelId:       task.ChannelId,
+		ModelName:       taskModelName(task),
+		Quota:           logQuota,
+		TokenId:         task.PrivateData.TokenId,
+		Group:           task.Group,
+		RequestId:       task.RequestID(),
+		EndUserId:       task.Properties.EndUserId,
+		ClientRequestId: task.Properties.ClientRequestId,
+		RequestTags:     task.EncodedTags(),
+		TaskId:          task.TaskID,
+		Other:           other,
+		NodeName:        task.PrivateData.NodeName,
 	})
 }
 

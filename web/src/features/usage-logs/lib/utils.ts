@@ -206,6 +206,13 @@ export function buildApiParams(config: {
     ...(searchParams.upstreamRequestId
       ? { upstream_request_id: String(searchParams.upstreamRequestId) }
       : {}),
+    ...(searchParams.endUserId
+      ? { end_user_id: String(searchParams.endUserId) }
+      : {}),
+    ...(searchParams.clientRequestId
+      ? { client_request_id: String(searchParams.clientRequestId) }
+      : {}),
+    ...(searchParams.tag ? { tag: String(searchParams.tag) } : {}),
     ...buildTimeRangeParams(searchParams, false),
   }
 

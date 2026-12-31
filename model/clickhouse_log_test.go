@@ -80,6 +80,10 @@ func TestClickHouseLogTTLClause(t *testing.T) {
 func TestClickHouseLogCreateTableSQL(t *testing.T) {
 	withoutTTL := clickHouseLogCreateTableSQL(0)
 	assert.Contains(t, withoutTTL, "CREATE TABLE IF NOT EXISTS logs")
+	assert.Contains(t, withoutTTL, "end_user_id String DEFAULT ''")
+	assert.Contains(t, withoutTTL, "client_request_id String DEFAULT ''")
+	assert.Contains(t, withoutTTL, "request_tags String DEFAULT ''")
+	assert.Contains(t, withoutTTL, "task_id String DEFAULT ''")
 	assert.Contains(t, withoutTTL, "ENGINE = MergeTree()")
 	assert.Contains(t, withoutTTL, "PARTITION BY toYYYYMM(toDateTime(created_at))")
 	assert.Contains(t, withoutTTL, "ORDER BY (created_at, request_id)")

@@ -17,7 +17,7 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 import type { ColumnDef } from '@tanstack/react-table'
-import { GitBranch, Sparkles, KeyRound } from 'lucide-react'
+import { GitBranch, Sparkles, KeyRound, UserRound } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
@@ -55,6 +55,7 @@ import { useSystemConfigStore } from '@/stores/system-config-store'
 
 import { LOG_TYPE_ALL_VALUE } from '../../constants'
 import type { UsageLog } from '../../data/schema'
+import { parseLogTags } from '../../lib/attribution'
 import {
   formatModelName,
   decodeBillingExprB64,
@@ -672,6 +673,67 @@ export function useCommonLogsColumns(
                 ) : null}
               </span>
             )}
+          </div>
+        )
+      },
+      size: 160,
+    })
+    columns.push({
+      accessorKey: 'end_user_id',
+      header: t('End User'),
+      cell: function EndUserCell({ row }) {
+        const { sensitiveVisible } = useUsageLogsContext()
+        const log = row.original
+        if (!isDisplayableLogType(log.type)) return null
+
+        const other = parseLogOther(log.other)
+        const tags = parseLogTags(log.request_tags, other?.tags)
+        if (!log.end_user_id && tags.length === 0) {
+          return <span className='text-muted-foreground/40 text-xs'>-</span>
+        }
+
+        const displayEndUser = sensitiveVisible ? log.end_user_id : '••••'
+
+        return (
+          <div className='flex max-w-[190px] flex-col gap-0.5'>
+            {log.end_user_id ? (
+              <TooltipProvider delay={300}>
+                <Tooltip>
+                  <TooltipTrigger render={<div className='max-w-full' />}>
+                    <StatusBadge
+                      label={displayEndUser}
+                      icon={UserRound}
+                      copyText={sensitiveVisible ? log.end_user_id : undefined}
+                      size='sm'
+                      showDot={false}
+                      className='border-border/60 bg-muted/30 text-foreground h-6 max-w-full gap-1.5 overflow-hidden rounded-md border px-2 py-0.5 font-mono'
+                    />
+                  </TooltipTrigger>
+                  {sensitiveVisible && log.end_user_id.length > 16 && (
+                    <TooltipContent side='top' className='max-w-xs break-all'>
+                      {log.end_user_id}
+                    </TooltipContent>
+                  )}
+                </Tooltip>
+              </TooltipProvider>
+            ) : null}
+            {tags.length > 0 ? (
+              <TooltipProvider delay={300}>
+                <Tooltip>
+                  <TooltipTrigger
+                    render={
+                      <span className='text-muted-foreground block max-w-full truncate font-mono text-[11px] leading-tight' />
+                    }
+                  >
+                    {`${tags[0].key}=${tags[0].value}`}
+                    {tags.length > 1 ? ` +${tags.length - 1}` : ''}
+                  </TooltipTrigger>
+                  <TooltipContent side='top' className='max-w-xs break-all'>
+                    {tags.map((item) => `${item.key}=${item.value}`).join('; ')}
+                  </TooltipContent>
+                </Tooltip>
+              </TooltipProvider>
+            ) : null}
           </div>
         )
       },

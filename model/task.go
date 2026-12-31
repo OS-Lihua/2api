@@ -84,9 +84,21 @@ func (t *Task) GetData(v any) error {
 }
 
 type Properties struct {
-	Input             string `json:"input"`
-	UpstreamModelName string `json:"upstream_model_name,omitempty"`
-	OriginModelName   string `json:"origin_model_name,omitempty"`
+	Input             string            `json:"input"`
+	UpstreamModelName string            `json:"upstream_model_name,omitempty"`
+	OriginModelName   string            `json:"origin_model_name,omitempty"`
+	EndUserId         string            `json:"end_user_id,omitempty"`
+	ClientRequestId   string            `json:"client_request_id,omitempty"`
+	Tags              map[string]string `json:"tags,omitempty"`
+}
+
+func (m Properties) isZero() bool {
+	return m.Input == "" &&
+		m.UpstreamModelName == "" &&
+		m.OriginModelName == "" &&
+		m.EndUserId == "" &&
+		m.ClientRequestId == "" &&
+		len(m.Tags) == 0
 }
 
 func (m *Properties) Scan(val any) error {
@@ -99,7 +111,7 @@ func (m *Properties) Scan(val any) error {
 }
 
 func (m Properties) Value() (driver.Value, error) {
-	if m == (Properties{}) {
+	if m.isZero() {
 		return nil, nil
 	}
 	// 必须返回 string 而非 []byte:PG simple protocol 下 []byte 按 bytea 编码,
@@ -212,6 +224,74 @@ func (t *Task) GetUpstreamTaskID() string {
 		return t.PrivateData.UpstreamTaskID
 	}
 	return t.TaskID
+}
+
+func (t *Task) RequestID() string {
+	if t == nil || t.PrivateData.Execution == nil {
+		return ""
+	}
+	return t.PrivateData.Execution.RequestID
+}
+
+func (t *Task) EncodedTags() string {
+	if t == nil || len(t.Properties.Tags) == 0 {
+		return ""
+	}
+	return common.FormatRequestTags(t.Properties.Tags)
+}
+
+func (t *Task) HasAttribution() bool {
+	if t == nil {
+		return false
+	}
+	return t.Properties.EndUserId != "" || t.Properties.ClientRequestId != "" || len(t.Properties.Tags) > 0
+}
+
+// InjectAttributionIntoMap populates request_id, end_user_id, tags, and
+// client_request_id onto a status/submission payload map without overwriting
+// existing vendor fields, when the task has attribution metadata bound.
+func (t *Task) InjectAttributionIntoMap(m map[string]any) {
+	if t == nil || m == nil || !t.HasAttribution() {
+		return
+	}
+	if reqID := t.RequestID(); reqID != "" {
+		if _, exists := m["request_id"]; !exists {
+			m["request_id"] = reqID
+		}
+	}
+	if t.Properties.EndUserId != "" {
+		if _, exists := m["end_user_id"]; !exists {
+			m["end_user_id"] = t.Properties.EndUserId
+		}
+	}
+	if len(t.Properties.Tags) > 0 {
+		if _, exists := m["tags"]; !exists {
+			m["tags"] = t.Properties.Tags
+		}
+	}
+	if t.Properties.ClientRequestId != "" {
+		if _, exists := m["client_request_id"]; !exists {
+			m["client_request_id"] = t.Properties.ClientRequestId
+		}
+	}
+}
+
+// InjectAttributionIntoJSONObject merges task attribution fields into a
+// top-level JSON object payload when attribution is bound on the task.
+func (t *Task) InjectAttributionIntoJSONObject(raw []byte) []byte {
+	if t == nil || len(raw) == 0 || !t.HasAttribution() {
+		return raw
+	}
+	var m map[string]any
+	if err := common.Unmarshal(raw, &m); err != nil || m == nil {
+		return raw
+	}
+	t.InjectAttributionIntoMap(m)
+	encoded, err := common.Marshal(m)
+	if err != nil {
+		return raw
+	}
+	return encoded
 }
 
 // GetResultURL 获取任务结果 URL（视频地址等）

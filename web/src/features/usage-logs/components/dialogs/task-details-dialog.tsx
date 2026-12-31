@@ -22,12 +22,14 @@ import { useTranslation } from 'react-i18next'
 
 import { Dialog } from '@/components/dialog'
 import { StatusBadge } from '@/components/status-badge'
+import { Badge } from '@/components/ui/badge'
 import { Label } from '@/components/ui/label'
 import { formatLogQuota, formatTimestampToDate } from '@/lib/format'
 import { translateServerText } from '@/lib/server-error-message'
 import { cn } from '@/lib/utils'
 
 import { taskActionMapper, taskStatusMapper } from '../../lib/mappers'
+import { parseLogTags } from '../../lib/attribution'
 import { resolveTaskDetailAccess } from '../../lib/task-details'
 import type { TaskLog } from '../../types'
 import { PluginAuthorLink } from '../plugin-author-link'
@@ -156,6 +158,47 @@ export function TaskDetailsDialog(props: TaskDetailsDialogProps) {
               mono
             />
           ) : null}
+          {props.log.end_user_id || properties?.end_user_id ? (
+            <DetailRow
+              label={t('End User ID')}
+              value={props.log.end_user_id || properties?.end_user_id}
+              mono
+            />
+          ) : null}
+          {props.log.client_request_id || properties?.client_request_id ? (
+            <DetailRow
+              label={t('Client Request ID')}
+              value={
+                props.log.client_request_id || properties?.client_request_id
+              }
+              mono
+            />
+          ) : null}
+          {(() => {
+            const tags = parseLogTags(
+              undefined,
+              props.log.tags ?? properties?.tags
+            )
+            if (tags.length === 0) return null
+            return (
+              <DetailRow
+                label={t('Request Tags')}
+                value={
+                  <span className='flex flex-wrap gap-1'>
+                    {tags.map((item) => (
+                      <Badge
+                        key={item.key}
+                        variant='secondary'
+                        className='font-mono text-[11px] font-normal'
+                      >
+                        {`${item.key}=${item.value}`}
+                      </Badge>
+                    ))}
+                  </span>
+                }
+              />
+            )
+          })()}
           {props.log.fail_reason ? (
             <DetailRow
               label={t('Fail Reason')}

@@ -29,7 +29,9 @@ import type {
   GetLogStatsResponse,
   GetMidjourneyLogsParams,
   GetTaskLogsParams,
+  GetUsageAttributionSummaryResponse,
   TaskArtifactsResponse,
+  UsageAttributionSummaryParams,
   UserInfo,
 } from './types'
 
@@ -87,6 +89,26 @@ export const getLogStats = (params: GetLogStatsParams = {}) =>
 export const getUserLogStats = (
   params: Omit<GetLogStatsParams, 'username' | 'channel'> = {}
 ) => fetchLogStats('/api/log', params, false)
+
+export async function getAllAttributionSummary(
+  params: UsageAttributionSummaryParams = {}
+): Promise<GetUsageAttributionSummaryResponse> {
+  const queryParams = buildQueryParams(
+    params as unknown as Record<string, unknown>
+  )
+  const res = await api.get(`/api/log/attribution/summary?${queryParams}`)
+  return res.data
+}
+
+export async function getUserAttributionSummary(
+  params: Omit<UsageAttributionSummaryParams, 'username' | 'channel'> = {}
+): Promise<GetUsageAttributionSummaryResponse> {
+  const queryParams = buildQueryParams(
+    params as unknown as Record<string, unknown>
+  )
+  const res = await api.get(`/api/log/self/attribution/summary?${queryParams}`)
+  return res.data
+}
 
 /**
  * Stream the logs matching params, newest first. The server sends one JSON

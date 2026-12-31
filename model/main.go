@@ -417,6 +417,16 @@ func migrateClickHouseLogDB() error {
 	if err := LOG_DB.Exec(clickHouseLogCreateTableSQL(ttlDays)).Error; err != nil {
 		return err
 	}
+	for _, colDDL := range []string{
+		"ALTER TABLE logs ADD COLUMN IF NOT EXISTS end_user_id String DEFAULT ''",
+		"ALTER TABLE logs ADD COLUMN IF NOT EXISTS client_request_id String DEFAULT ''",
+		"ALTER TABLE logs ADD COLUMN IF NOT EXISTS request_tags String DEFAULT ''",
+		"ALTER TABLE logs ADD COLUMN IF NOT EXISTS task_id String DEFAULT ''",
+	} {
+		if err := LOG_DB.Exec(colDDL).Error; err != nil {
+			return err
+		}
+	}
 	return syncClickHouseLogTTL(ttlDays)
 }
 
@@ -465,6 +475,10 @@ CREATE TABLE IF NOT EXISTS logs (
 	ip String DEFAULT '',
 	request_id String DEFAULT '',
 	upstream_request_id String DEFAULT '',
+	end_user_id String DEFAULT '',
+	client_request_id String DEFAULT '',
+	request_tags String DEFAULT '',
+	task_id String DEFAULT '',
 	other String DEFAULT ''
 )
 ENGINE = MergeTree()

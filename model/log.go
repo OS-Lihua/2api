@@ -76,6 +76,10 @@ type Log struct {
 	Ip                string `json:"ip" gorm:"index;default:''"`
 	RequestId         string `json:"request_id,omitempty" gorm:"type:varchar(64);index:idx_logs_request_id;default:''"`
 	UpstreamRequestId string `json:"upstream_request_id,omitempty" gorm:"type:varchar(128);index:idx_logs_upstream_request_id;default:''"`
+	EndUserId         string `json:"end_user_id,omitempty" gorm:"type:varchar(128);index:idx_logs_end_user_id;default:''"`
+	ClientRequestId   string `json:"client_request_id,omitempty" gorm:"type:varchar(128);index:idx_logs_client_request_id;default:''"`
+	RequestTags       string `json:"request_tags,omitempty" gorm:"type:varchar(1024);default:''"`
+	TaskId            string `json:"task_id,omitempty" gorm:"type:varchar(191);index:idx_logs_task_id;default:''"`
 	Other             string `json:"other"`
 }
 
@@ -289,6 +293,13 @@ func RecordErrorLog(c *gin.Context, userId int, channelId int, modelName string,
 	username := c.GetString("username")
 	requestId := c.GetString(common.RequestIdKey)
 	upstreamRequestId := c.GetString(common.UpstreamRequestIdKey)
+	attr := common.GetRequestAttribution(c)
+	if len(attr.Tags) > 0 {
+		if other == nil {
+			other = NewLogOther()
+		}
+		other.SetPublic("tags", attr.Tags)
+	}
 	otherStr := other.JSONString()
 	// 判断是否需要记录 IP
 	needRecordIp := false
@@ -321,6 +332,9 @@ func RecordErrorLog(c *gin.Context, userId int, channelId int, modelName string,
 		}(),
 		RequestId:         requestId,
 		UpstreamRequestId: upstreamRequestId,
+		EndUserId:         attr.EndUserID,
+		ClientRequestId:   attr.ClientRequestID,
+		RequestTags:       attr.EncodedTags,
 		Other:             otherStr,
 	}
 	err := createLog(log)
@@ -341,6 +355,7 @@ type RecordConsumeLogParams struct {
 	UseTimeSeconds   int               `json:"use_time_seconds"`
 	IsStream         bool              `json:"is_stream"`
 	Group            string            `json:"group"`
+	TaskId           string            `json:"task_id,omitempty"`
 	Other            *LogOther         `json:"other"`
 }
 
@@ -355,8 +370,15 @@ func RecordConsumeLog(c *gin.Context, userId int, params RecordConsumeLogParams)
 	username := c.GetString("username")
 	requestId := c.GetString(common.RequestIdKey)
 	upstreamRequestId := c.GetString(common.UpstreamRequestIdKey)
+	attr := common.GetRequestAttribution(c)
 	createdAt := common.GetTimestamp()
 	other := params.Other
+	if len(attr.Tags) > 0 {
+		if other == nil {
+			other = NewLogOther()
+		}
+		other.SetPublic("tags", attr.Tags)
+	}
 	content := other.setContent(params.Content)
 	otherStr := other.JSONString()
 	// 判断是否需要记录 IP
@@ -390,6 +412,10 @@ func RecordConsumeLog(c *gin.Context, userId int, params RecordConsumeLogParams)
 		}(),
 		RequestId:         requestId,
 		UpstreamRequestId: upstreamRequestId,
+		EndUserId:         attr.EndUserID,
+		ClientRequestId:   attr.ClientRequestID,
+		RequestTags:       attr.EncodedTags,
+		TaskId:            params.TaskId,
 		Other:             otherStr,
 	}
 	err := createLog(log)
@@ -422,16 +448,21 @@ func RecordConsumeLog(c *gin.Context, userId int, params RecordConsumeLogParams)
 }
 
 type RecordTaskBillingLogParams struct {
-	UserId    int
-	LogType   int
-	Content   []*common.Message
-	ChannelId int
-	ModelName string
-	Quota     int
-	TokenId   int
-	Group     string
-	Other     *LogOther
-	NodeName  string // 任务发起节点；为空时回退当前节点
+	UserId          int
+	LogType         int
+	Content         []*common.Message
+	ChannelId       int
+	ModelName       string
+	Quota           int
+	TokenId         int
+	Group           string
+	RequestId       string
+	EndUserId       string
+	ClientRequestId string
+	RequestTags     string
+	TaskId          string
+	Other           *LogOther
+	NodeName        string // 任务发起节点；为空时回退当前节点
 }
 
 func RecordTaskBillingLog(params RecordTaskBillingLogParams) {
@@ -447,19 +478,32 @@ func RecordTaskBillingLog(params RecordTaskBillingLogParams) {
 	}
 	createdAt := common.GetTimestamp()
 	other := params.Other
+	if params.RequestTags != "" {
+		if tags := common.ParseStoredRequestTags(params.RequestTags); len(tags) > 0 {
+			if other == nil {
+				other = NewLogOther()
+			}
+			other.SetPublic("tags", tags)
+		}
+	}
 	log := &Log{
-		UserId:    params.UserId,
-		Username:  username,
-		CreatedAt: createdAt,
-		Type:      params.LogType,
-		Content:   other.setContent(params.Content),
-		TokenName: tokenName,
-		ModelName: params.ModelName,
-		Quota:     params.Quota,
-		ChannelId: params.ChannelId,
-		TokenId:   params.TokenId,
-		Group:     params.Group,
-		Other:     other.JSONString(),
+		UserId:          params.UserId,
+		Username:        username,
+		CreatedAt:       createdAt,
+		Type:            params.LogType,
+		Content:         other.setContent(params.Content),
+		TokenName:       tokenName,
+		ModelName:       params.ModelName,
+		Quota:           params.Quota,
+		ChannelId:       params.ChannelId,
+		TokenId:         params.TokenId,
+		Group:           params.Group,
+		RequestId:       params.RequestId,
+		EndUserId:       params.EndUserId,
+		ClientRequestId: params.ClientRequestId,
+		RequestTags:     params.RequestTags,
+		TaskId:          params.TaskId,
+		Other:           other.JSONString(),
 	}
 	err := createLog(log)
 	if err != nil {
@@ -484,6 +528,11 @@ func RecordTaskBillingLog(params RecordTaskBillingLogParams) {
 	}
 }
 
+type LogTagFilter struct {
+	Key   string
+	Value string
+}
+
 // LogFilter holds usage-log search criteria. Personal queries scope the logs
 // by user ID before applying these filters.
 type LogFilter struct {
@@ -493,10 +542,32 @@ type LogFilter struct {
 	ModelName         string
 	Username          string
 	TokenName         string
+	TokenId           int
 	Channel           int
 	Group             string
 	RequestId         string
 	UpstreamRequestId string
+	EndUserId         string
+	ClientRequestId   string
+	Tags              []LogTagFilter
+}
+
+func applyLogTagFilter(tx *gorm.DB, column string, tag LogTagFilter) (*gorm.DB, error) {
+	token := tag.Key + "=" + tag.Value
+	prefixCond, prefixPat, err := buildLogLikeCondition(column, token+";%")
+	if err != nil {
+		return nil, err
+	}
+	suffixCond, suffixPat, err := buildLogLikeCondition(column, "%;"+token)
+	if err != nil {
+		return nil, err
+	}
+	midCond, midPat, err := buildLogLikeCondition(column, "%;"+token+";%")
+	if err != nil {
+		return nil, err
+	}
+	clause := "(" + column + " = ? OR " + prefixCond + " OR " + suffixCond + " OR " + midCond + ")"
+	return tx.Where(clause, token, prefixPat, suffixPat, midPat), nil
 }
 
 func (f LogFilter) apply(tx *gorm.DB) (*gorm.DB, error) {
@@ -513,11 +584,25 @@ func (f LogFilter) apply(tx *gorm.DB) (*gorm.DB, error) {
 	if f.TokenName != "" {
 		tx = tx.Where("logs.token_name = ?", f.TokenName)
 	}
+	if f.TokenId != 0 {
+		tx = tx.Where("logs.token_id = ?", f.TokenId)
+	}
 	if f.RequestId != "" {
 		tx = tx.Where("logs.request_id = ?", f.RequestId)
 	}
 	if f.UpstreamRequestId != "" {
 		tx = tx.Where("logs.upstream_request_id = ?", f.UpstreamRequestId)
+	}
+	if f.EndUserId != "" {
+		tx = tx.Where("logs.end_user_id = ?", f.EndUserId)
+	}
+	if f.ClientRequestId != "" {
+		tx = tx.Where("logs.client_request_id = ?", f.ClientRequestId)
+	}
+	for _, tag := range f.Tags {
+		if tx, err = applyLogTagFilter(tx, "logs.request_tags", tag); err != nil {
+			return nil, err
+		}
 	}
 	if f.StartTimestamp != 0 {
 		tx = tx.Where("logs.created_at >= ?", f.StartTimestamp)
@@ -701,23 +786,48 @@ type Stat struct {
 }
 
 func SumUsedQuota(logType int, startTimestamp int64, endTimestamp int64, modelName string, username string, tokenName string, channel int, group string) (stat Stat, err error) {
-	logs, err := applyExplicitLogTextFilter(LOG_DB, "logs.username", username)
-	if err != nil {
-		return stat, err
-	}
-	return sumUsedQuota(logs, startTimestamp, endTimestamp, modelName, tokenName, channel, group)
+	return SumUsedQuotaByFilter(LogFilter{
+		StartTimestamp: startTimestamp,
+		EndTimestamp:   endTimestamp,
+		ModelName:      modelName,
+		Username:       username,
+		TokenName:      tokenName,
+		Channel:        channel,
+		Group:          group,
+	})
 }
 
 func SumUserUsedQuota(userId int, startTimestamp, endTimestamp int64, modelName, tokenName string, channel int, group string) (Stat, error) {
+	return SumUserUsedQuotaByFilter(userId, LogFilter{
+		StartTimestamp: startTimestamp,
+		EndTimestamp:   endTimestamp,
+		ModelName:      modelName,
+		TokenName:      tokenName,
+		Channel:        channel,
+		Group:          group,
+	})
+}
+
+func SumUsedQuotaByFilter(filter LogFilter) (Stat, error) {
+	return sumUsedQuotaByFilter(LOG_DB, filter)
+}
+
+func SumUserUsedQuotaByFilter(userId int, filter LogFilter) (Stat, error) {
 	if userId <= 0 {
 		return Stat{}, common.NewMessage("Invalid user ID")
 	}
-	return sumUsedQuota(LOG_DB.Where("logs.user_id = ?", userId), startTimestamp, endTimestamp, modelName, tokenName, channel, group)
+	filter.Username = ""
+	filter.Channel = 0
+	return sumUsedQuotaByFilter(LOG_DB.Where("logs.user_id = ?", userId), filter)
 }
 
-func sumUsedQuota(logs *gorm.DB, startTimestamp, endTimestamp int64, modelName, tokenName string, channel int, group string) (stat Stat, err error) {
-	filter := LogFilter{Type: LogTypeConsume, ModelName: modelName, TokenName: tokenName, Channel: channel, Group: group}
-	logs, err = filter.apply(logs.Table("logs"))
+func sumUsedQuotaByFilter(logs *gorm.DB, filter LogFilter) (stat Stat, err error) {
+	startTimestamp, endTimestamp := filter.StartTimestamp, filter.EndTimestamp
+	baseFilter := filter
+	baseFilter.Type = LogTypeConsume
+	baseFilter.StartTimestamp = 0
+	baseFilter.EndTimestamp = 0
+	logs, err = baseFilter.apply(logs.Table("logs"))
 	if err != nil {
 		return stat, err
 	}

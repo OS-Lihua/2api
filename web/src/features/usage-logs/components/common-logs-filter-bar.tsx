@@ -94,6 +94,9 @@ function buildSearchSourceKey(values: {
   username?: unknown
   requestId?: unknown
   upstreamRequestId?: unknown
+  endUserId?: unknown
+  clientRequestId?: unknown
+  tag?: unknown
   type?: unknown
 }) {
   return [
@@ -106,6 +109,9 @@ function buildSearchSourceKey(values: {
     values.username,
     values.requestId,
     values.upstreamRequestId,
+    values.endUserId,
+    values.clientRequestId,
+    values.tag,
     Array.isArray(values.type) ? values.type.join(',') : values.type,
   ]
     .map((value) => String(value ?? ''))
@@ -158,6 +164,9 @@ export function CommonLogsFilterBar<TData>(
       username: searchParams.username,
       requestId: searchParams.requestId,
       upstreamRequestId: searchParams.upstreamRequestId,
+      endUserId: searchParams.endUserId,
+      clientRequestId: searchParams.clientRequestId,
+      tag: searchParams.tag,
       type: searchParams.type,
     }
     const filters: CommonLogFilters = {
@@ -172,6 +181,9 @@ export function CommonLogsFilterBar<TData>(
       username: searchParams.username || undefined,
       requestId: searchParams.requestId || undefined,
       upstreamRequestId: searchParams.upstreamRequestId || undefined,
+      endUserId: searchParams.endUserId || undefined,
+      clientRequestId: searchParams.clientRequestId || undefined,
+      tag: searchParams.tag || undefined,
     }
     return {
       sourceKey: buildSearchSourceKey(sourceValues),
@@ -188,6 +200,9 @@ export function CommonLogsFilterBar<TData>(
     searchParams.username,
     searchParams.requestId,
     searchParams.upstreamRequestId,
+    searchParams.endUserId,
+    searchParams.clientRequestId,
+    searchParams.tag,
     searchParams.type,
   ])
   const [draft, setDraft] = useState<CommonLogDraft>(() => searchState)
@@ -267,7 +282,10 @@ export function CommonLogsFilterBar<TData>(
     !!filters.username ||
     !!filters.channel ||
     !!filters.requestId ||
-    !!filters.upstreamRequestId
+    !!filters.upstreamRequestId ||
+    !!filters.endUserId ||
+    !!filters.clientRequestId ||
+    !!filters.tag
 
   const hasTypeFilter = logType !== LOG_TYPE_ALL_VALUE
   const hasAdditionalFilters =
@@ -279,6 +297,9 @@ export function CommonLogsFilterBar<TData>(
     isAdmin ? filters.channel : undefined,
     filters.requestId,
     filters.upstreamRequestId,
+    filters.endUserId,
+    filters.clientRequestId,
+    filters.tag,
   ].filter(Boolean).length
   const sensitiveInputClass = sensitiveVisible
     ? undefined
@@ -467,9 +488,34 @@ export function CommonLogsFilterBar<TData>(
       )}
       <LogsFilterField>
         <LogsFilterInput
+          placeholder={t('End User ID')}
+          className={sensitiveInputClass}
+          value={filters.endUserId || ''}
+          onChange={(e) => handleChange('endUserId', e.target.value)}
+          onKeyDown={handleKeyDown}
+        />
+      </LogsFilterField>
+      <LogsFilterField>
+        <LogsFilterInput
+          placeholder={t('Request Tag (key:value)')}
+          value={filters.tag || ''}
+          onChange={(e) => handleChange('tag', e.target.value)}
+          onKeyDown={handleKeyDown}
+        />
+      </LogsFilterField>
+      <LogsFilterField>
+        <LogsFilterInput
           placeholder={t('Request ID')}
           value={filters.requestId || ''}
           onChange={(e) => handleChange('requestId', e.target.value)}
+          onKeyDown={handleKeyDown}
+        />
+      </LogsFilterField>
+      <LogsFilterField>
+        <LogsFilterInput
+          placeholder={t('Client Request ID')}
+          value={filters.clientRequestId || ''}
+          onChange={(e) => handleChange('clientRequestId', e.target.value)}
           onKeyDown={handleKeyDown}
         />
       </LogsFilterField>

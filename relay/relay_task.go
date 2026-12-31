@@ -578,12 +578,18 @@ func videoFetchByIDRespBodyBuilder(c *gin.Context) (respBody []byte, taskResp *d
 		taskResp = service.TaskErrorWrapperLocal(errors.New("task_not_exist"), "task_not_exist", http.StatusBadRequest)
 		return
 	}
+	if c.Writer.Header().Get(common.HeaderEndUserID) == "" && originTask.Properties.EndUserId != "" {
+		c.Header(common.HeaderEndUserID, originTask.Properties.EndUserId)
+	}
+	if c.Writer.Header().Get(common.HeaderClientRequestID) == "" && originTask.Properties.ClientRequestId != "" {
+		c.Header(common.HeaderClientRequestID, originTask.Properties.ClientRequestId)
+	}
 
 	isOpenAIVideoAPI := strings.HasPrefix(c.Request.RequestURI, "/v1/videos/")
 
 	// Gemini/Vertex 支持实时查询：用户 fetch 时直接从上游拉取最新状态
 	if realtimeResp := tryRealtimeFetch(originTask, isOpenAIVideoAPI); len(realtimeResp) > 0 {
-		respBody = realtimeResp
+		respBody = originTask.InjectAttributionIntoJSONObject(realtimeResp)
 		return
 	}
 
@@ -600,7 +606,7 @@ func videoFetchByIDRespBodyBuilder(c *gin.Context) (respBody []byte, taskResp *d
 				taskResp = service.TaskErrorWrapper(err, "convert_to_openai_video_failed", http.StatusInternalServerError)
 				return
 			}
-			respBody = openAIVideoData
+			respBody = originTask.InjectAttributionIntoJSONObject(openAIVideoData)
 			return
 		}
 		taskResp = service.TaskErrorWrapperLocal(fmt.Errorf("not_implemented:%s", originTask.Platform), "not_implemented", http.StatusNotImplemented)
@@ -756,7 +762,7 @@ func mapTaskStatusToSimple(status model.TaskStatus) string {
 }
 
 func TaskModel2Dto(task *model.Task) *dto.TaskDto {
-	return &dto.TaskDto{
+	item := &dto.TaskDto{
 		ID:         task.ID,
 		CreatedAt:  task.CreatedAt,
 		UpdatedAt:  task.UpdatedAt,
@@ -778,4 +784,11 @@ func TaskModel2Dto(task *model.Task) *dto.TaskDto {
 		Username:   task.Username,
 		Data:       task.PublicData(),
 	}
+	if task.HasAttribution() {
+		item.RequestID = task.RequestID()
+		item.EndUserID = task.Properties.EndUserId
+		item.ClientRequestID = task.Properties.ClientRequestId
+		item.Tags = task.Properties.Tags
+	}
+	return item
 }

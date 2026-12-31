@@ -653,8 +653,40 @@ func TokenAuth() func(c *gin.Context) {
 		if err != nil {
 			return
 		}
+		if !applyRequestAttribution(c) {
+			return
+		}
 		c.Next()
 	}
+}
+
+func applyRequestAttribution(c *gin.Context) bool {
+	if existing, ok := common.HasRequestAttributionInContext(c); ok {
+		c.Set("request_attribution", existing)
+		common.EchoAttributionHeaders(c, existing.EndUserID, existing.ClientRequestID)
+		if c.Request != nil {
+			common.StripAttributionRequestHeaders(c.Request.Header)
+		}
+		return true
+	}
+	if c.Request == nil {
+		return true
+	}
+	attr, attrErr := common.ParseRequestAttributionHeaders(c.Request.Header)
+	if attrErr != nil {
+		c.AbortWithStatusJSON(http.StatusBadRequest, gin.H{
+			"error": gin.H{
+				"message": common.MessageWithRequestId(attrErr.Message, c.GetString(common.RequestIdKey)),
+				"type":    "invalid_request_error",
+				"code":    attrErr.Code,
+			},
+		})
+		return false
+	}
+	common.StripAttributionRequestHeaders(c.Request.Header)
+	common.SetRequestAttribution(c, attr)
+	common.EchoAttributionHeaders(c, attr.EndUserID, attr.ClientRequestID)
+	return true
 }
 
 func applyWebSocketSubprotocolAuthorization(header http.Header) bool {

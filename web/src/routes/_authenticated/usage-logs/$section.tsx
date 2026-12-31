@@ -36,6 +36,8 @@ const logTypeSearchSchema = z
 const usageLogsSearchSchema = z.object({
   page: z.number().optional().catch(1),
   pageSize: z.number().optional().catch(undefined),
+  view: z.enum(['logs', 'attribution']).optional().catch(undefined),
+  groupBy: z.enum(['user_day', 'user']).optional().catch(undefined),
   type: logTypeSearchSchema.optional(),
   filter: z.string().optional().catch(''),
   model: z.string().optional().catch(''),
@@ -45,6 +47,9 @@ const usageLogsSearchSchema = z.object({
   username: z.string().optional().catch(''),
   requestId: z.string().optional().catch(''),
   upstreamRequestId: z.string().optional().catch(''),
+  endUserId: z.string().optional().catch(''),
+  clientRequestId: z.string().optional().catch(''),
+  tag: z.string().optional().catch(''),
   startTime: z.number().optional(),
   endTime: z.number().optional(),
 })
@@ -57,15 +62,22 @@ export const Route = createFileRoute('/_authenticated/usage-logs/$section')({
         params: { section: USAGE_LOGS_DEFAULT_SECTION },
       })
     }
-    // type 仅 common 使用，非 common 时清掉 URL 里的 type
+    // type/view/groupBy 仅 common 使用，非 common 时清掉 URL 里的对应参数
     const hasTypeSearch = Array.isArray(search?.type)
       ? search.type.length > 0
       : search?.type != null && search.type !== ''
-    if (params.section !== 'common' && hasTypeSearch) {
+    const hasCommonOnlySearch =
+      hasTypeSearch || search?.view != null || search?.groupBy != null
+    if (params.section !== 'common' && hasCommonOnlySearch) {
       throw redirect({
         to: '/usage-logs/$section',
         params: { section: params.section },
-        search: { ...search, type: undefined },
+        search: {
+          ...search,
+          type: undefined,
+          view: undefined,
+          groupBy: undefined,
+        },
         replace: true,
       })
     }

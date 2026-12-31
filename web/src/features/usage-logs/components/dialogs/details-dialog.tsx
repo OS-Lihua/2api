@@ -55,6 +55,7 @@ import { useTranslation } from 'react-i18next'
 
 import { Dialog } from '@/components/dialog'
 import { StatusBadge, type StatusBadgeProps } from '@/components/status-badge'
+import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
 import { DynamicPricingBreakdown } from '@/features/pricing/components/dynamic-pricing-breakdown'
@@ -75,6 +76,7 @@ import { cn } from '@/lib/utils'
 
 import { AuditDetailFields } from '../../audit/components/audit-detail-fields'
 import type { UsageLog } from '../../data/schema'
+import { parseLogTags } from '../../lib/attribution'
 import {
   parseLogOther,
   getParamOverrideActionLabel,
@@ -720,6 +722,42 @@ export function DetailsDialog(props: DetailsDialogProps) {
               mono
             />
           )}
+          {props.log.client_request_id && (
+            <DetailRow
+              label={t('Client Request ID')}
+              value={props.log.client_request_id}
+              mono
+            />
+          )}
+          {props.log.end_user_id && (
+            <DetailRow
+              label={t('End User ID')}
+              value={props.log.end_user_id}
+              mono
+            />
+          )}
+          {(() => {
+            const tags = parseLogTags(props.log.request_tags, other?.tags)
+            if (tags.length === 0) return null
+            return (
+              <DetailRow
+                label={t('Request Tags')}
+                value={
+                  <span className='flex flex-wrap gap-1'>
+                    {tags.map((item) => (
+                      <Badge
+                        key={item.key}
+                        variant='secondary'
+                        className='font-mono text-[11px] font-normal'
+                      >
+                        {`${item.key}=${item.value}`}
+                      </Badge>
+                    ))}
+                  </span>
+                }
+              />
+            )
+          })()}
           {props.log.upstream_request_id && (
             <DetailRow
               label={t('Upstream Request ID')}
